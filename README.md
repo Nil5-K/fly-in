@@ -12,7 +12,7 @@ Every drone has to respect these rules:
 - **Connection capacity** (`max_link_capacity`). Only a limited number of drones can be on a connection in the same turn, counting both directions.
 - **Zone types**
   - `normal`: entering it costs 1 turn
-  - `restricted`: entering it costs 2 turns. The drone stays on the connection during the extra turn and must arrive on the following turn.
+  - `restricted`: entering it costs 2 turns. The drone is on the connection during the first turn and must arrive on the second. The connection is free again on the arrival turn.
   - `priority`: entering it costs 1 turn, and the pathfinder prefers it when two routes are equally fast
   - `blocked`: drones can never enter it
 
@@ -20,27 +20,27 @@ The program prints the turn-by-turn movement in the format required by the subje
 
 ### Results on the provided maps
 
-| Map | Drones | Target | **fly-in** |
+| Map | Drones | Optimum | **fly-in** |
 |---|---:|---:|---:|
-| easy/01_linear_path | 2 | ≤ 6 | **4** |
-| easy/02_simple_fork | 3 | ≤ 6 | **5** |
-| easy/03_basic_capacity | 4 | ≤ 8 | **6** |
-| medium/01_dead_end_trap | 5 | ≤ 15 | **8** |
-| medium/02_circular_loop | 6 | ≤ 20 | **16** |
-| medium/03_priority_puzzle | 4 | ≤ 12 | **7** |
-| hard/01_maze_nightmare | 8 | ≤ 45 | **14** |
-| hard/02_capacity_hell | 12 | ≤ 60 | **18** |
-| hard/03_ultimate_challenge | 15 | ≤ 35 | **26** |
-| challenger/01_the_impossible_dream | 25 | record 45 | **43** |
+| easy/01_linear_path | 2 | 4 | **4** |
+| easy/02_simple_fork | 4 | 4 | **4** |
+| easy/03_basic_capacity | 4 | 4 | **4** |
+| medium/01_dead_end_trap | 5 | 8 | **8** |
+| medium/02_circular_loop | 6 | 10 | **10** |
+| medium/03_priority_puzzle | 5 | 6 | **6** |
+| hard/01_maze_nightmare | 8 | 13 | **13** |
+| hard/02_capacity_hell | 12 | 16 | **16** |
+| hard/03_ultimate_challenge | 15 | 26 | **26** |
+| challenger/01_the_impossible_dream | 25 | 43 | **43** |
 
-Every map meets its target, and the challenger map beats the 45-turn reference record.
+Every provided map, including the challenger map, is solved in its optimal number of turns.
 
 ## Instructions
 
 ### Requirements
 
 - Python 3.10 or later
-- The dependencies listed in `requirements.txt` (pygame, flake8, mypy, pytest)
+- The dependencies listed in `requirements.txt` (pygame, flake8, mypy and others)
 
 ### Installation
 
@@ -64,34 +64,40 @@ make run MAP=maps/hard/02_capacity_hell.txt
 | `make debug` | Runs the program under `pdb` |
 | `make lint` | Runs `flake8` and `mypy` with the flags required by the subject |
 | `make lint-strict` | Runs `flake8` and `mypy --strict` |
-| `make test` | Runs the unit tests in `tests/` with pytest |
 | `make clean` | Removes `__pycache__`, `.mypy_cache` and `.pytest_cache` |
 | `make fclean` | Runs `clean` and also removes the virtual environment |
 
-### Output format
+### Example input and expected output
 
-Each line is one turn. Every drone that moves in that turn appears on the line as `D<id>-<zone>`. A drone that is still travelling toward a restricted zone appears as `D<id>-<connection>`. Drones that wait are left out.
-
-```
-D1-junction
-D1-path_a D2-junction
-D1-goal D2-path_a D3-junction
-D2-goal D3-path_a
-D3-goal
-```
-
-### Map format
+Input (`example.txt`):
 
 ```
 nb_drones: 3
 start_hub: start 0 0 [color=green]
 hub: junction 1 0 [color=yellow max_drones=2]
-hub: slow 2 1 [zone=restricted]
+hub: slow 2 1 [zone=restricted color=orange]
 end_hub: goal 3 0 [color=red]
 connection: start-junction [max_link_capacity=2]
 connection: junction-slow
 connection: slow-goal
 ```
+
+Save it as `example.txt` and run `make run MAP=example.txt`. Expected output:
+
+```
+D1-junction D2-junction
+D1-junction-slow D3-junction
+D1-slow D2-junction-slow
+D1-goal D2-slow D3-junction-slow
+D2-goal D3-slow
+D3-goal
+```
+
+Each line is one turn. Every drone that moves in that turn appears on the line as `D<id>-<zone>`. A drone that is still travelling toward a restricted zone appears as `D<id>-<connection>`. Drones that wait are left out.
+
+In this example, `D2` waits in `junction` on turn 2 because the link `junction-slow` has capacity 1. On turn 3, `D1` arrives in the restricted zone `slow`, which frees the link, so `D2` can enter it on the same turn.
+
+### Input validation
 
 The parser rejects malformed input with a clear `line N: reason` message. It checks the following:
 
@@ -100,11 +106,11 @@ The parser rejects malformed input with a clear `line N: reason` message. It che
 - duplicate zone names, or names containing dashes
 - invalid coordinates or metadata
 - unknown zone types
-- non-positive capacities
+- non-positive or non-integer capacities (`max_drones` on the start and end hubs is ignored, because they have no capacity limit)
 - unknown zones in connections
 - duplicate connections (`a-b` and `b-a` count as the same connection)
 
-## Algorithm and implementation strategy
+## Algorithm explanation
 
 The problem is a small **multi-agent pathfinding** problem. fly-in solves it with **prioritized planning**: drones are planned one after another, and each one runs a **space-time A\*** search against a **reservation table** that holds the moves already booked by earlier drones.
 
@@ -129,14 +135,14 @@ A zone that cannot reach the goal gets no `h` value. A\* never expands it, which
 The reservation table is a booking calendar with two counters:
 
 - `zone_count[(zone, t)]`: the number of drones in `zone` at turn `t`
-- `link_count[(connection, t)]`: the number of drones on `connection` during turn `t`. Connections are keyed by a `frozenset`, so both directions share one capacity. This rules out head-on swaps on a single-capacity link.
+- `link_count[(connection, t)]`: the number of drones that use `connection` on turn `t`. Connections are keyed by a `frozenset`, so both directions share one capacity. This rules out head-on swaps on a single-capacity link.
 
 Rules:
 
 - **wait** at `t`: allowed if `zone_count[(zone, t+1)] < max_drones`
-- **move** at `t` along an edge of cost `c`: allowed if the link is below capacity for every turn `t+1 … t+c` **and** the destination is below capacity at `t+c`
+- **move** at `t` along an edge of cost `c`: allowed if the link is below capacity on turn `t+1` **and** the destination is below capacity at `t+c`
 
-A move into a restricted zone books the link for both turns and books the zone on arrival. This means a drone can never get stuck on a connection, as the subject requires.
+A move into a restricted zone books the link only for its first turn, `t+1`. On the arrival turn `t+2` the link is free again, so the next drone can already enter it. Restricted zones can therefore be entered by one drone per turn on a link of capacity 1, instead of one every two turns. The destination zone is booked for the arrival turn before the drone departs, so a drone can never get stuck on a connection.
 
 ### 4. Space-time A\* (`time_a_star.py`)
 
@@ -172,13 +178,13 @@ Let `V` be the number of zones, `E` the number of connections, `N` the number of
 | Heuristic (once) | `O((V + E) log V)` | `O(V)` |
 | One A\* search | `O(V·T·deg · log(V·T))` in the worst case; in practice far less, thanks to the heuristic | `O(V·T)` |
 | Whole plan | `N ×` one A\* search | reservation table `O(N · route length)` |
-| Capacity checks | `O(1)` dictionary lookups (`O(cost)` for links) | — |
+| Capacity checks | `O(1)` dictionary lookups | — |
 
 Paths are **not recalculated**: the heuristic is cached, and each drone is planned exactly once. Memory grows linearly with the number of drones, so large fleets stay cheap.
 
 ### Limitations
 
-Prioritized planning is optimal for each drone *given the drones planned before it*, but it is **not guaranteed to be globally optimal**: an early drone can take a slot that would have been better used by a later one. On the provided maps this greedy approach still meets every benchmark.
+Prioritized planning is optimal for each drone *given the drones planned before it*, but it is **not guaranteed to be globally optimal**: an early drone can take a slot that would have been better used by a later one. On the provided maps this greedy approach still reaches the optimum every time.
 
 ## Visual representation
 
@@ -203,7 +209,7 @@ Together these make it easy to see *why* the plan works: you can watch drones wa
 - E. W. Dijkstra, *A Note on Two Problems in Connexion with Graphs* (1959)
 - D. Silver, *Cooperative Pathfinding* (AIIDE 2005), on space-time A\* with a reservation table (Cooperative A\*)
 - R. Stern et al., *Multi-Agent Pathfinding: Definitions, Variants, and Benchmarks* (SoCS 2019)
-- Graph and search Alorithms - Chapter 2 and 4 *Algorithmen in Python. 32 Klassiker der Informatik* by David Kopec (2019)
+- Graph and search Algorithms - Chapter 2 and 4 *Algorithmen in Python. 32 Klassiker der Informatik* by David Kopec (2019)
 - [Red Blob Games – Introduction to A\*](https://www.redblobgames.com/pathfinding/a-star/introduction.html)
 - [The A* Algorithm - Visual learner by TUM](https://algorithms.discrete.ma.tum.de/graph-algorithms/spp-a-star/index_de.html)
 - [Python `heapq` documentation](https://docs.python.org/3/library/heapq.html)
@@ -217,4 +223,6 @@ AI (Claude) was used as a learning and documentation aid:
 
 - explaining the mathematics behind the algorithm (reverse Dijkstra, space-time A\*, the reservation table, viewport scaling and interpolation), with worked examples on the provided maps to prepare for the peer evaluation
 - explaining Python concepts such as `@staticmethod`
-- drafting this README
+- checking the project against the subject and testing it on the provided maps and on generated maps
+- correcting two rules to match version 3.1 of the subject: when a connection to a restricted zone becomes free (`reservation_table.py`), and ignoring `max_drones` on the start and end hubs (`parser.py`)
+- drafting and updating this README

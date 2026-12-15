@@ -46,19 +46,20 @@ class ReservationTable():
     def link_free(self, edge: Edge, t: int) -> bool:
         """Check that a link has room during a whole move.
 
-        A move that starts at turn t and costs c uses the link on turns
-        t+1 .. t+c, so every one of those turns must be below capacity.
+        A move that starts at turn t uses the link on turn t+1. A move
+        into a restricted zone (cost 2) frees the link again on turn t+2,
+        when the drone arrives, so another drone can enter it then.
 
         Args:
             edge: The edge to traverse.
             t: Turn the move starts.
 
         Returns:
-            True if the link is free on all those turns.
+            True if the link is below capacity while it is used.
         """
         key = edge.connection.key
         capacity = self._link_capacity[key]
-        for turn in range(t + 1, t + edge.cost + 1):
+        for turn in range(t + 1, t + max(edge.cost, 2)):
             used = self.link_count.get((key, turn), 0)
             if used >= capacity:
                 return False
@@ -104,14 +105,14 @@ class ReservationTable():
     def reserve_move(self, edge: Edge, t: int) -> None:
         """Reserve the link and the arrival slot of a move.
 
-        The link is used on turns t+1 .. t+cost and the target zone is
-        used at turn t+cost.
+        The link is used on turn t+1 and is free again on the arrival
+        turn of a restricted move. The target zone is used at turn t+cost.
 
         Args:
             edge: The edge that is traversed.
             t: Turn the move starts.
         """
         key = edge.connection.key
-        for turn in range(t + 1, t + edge.cost + 1):
+        for turn in range(t + 1, t + max(edge.cost, 2)):
             self.link_count[(key, turn)] += 1
         self.zone_count[(edge.target, t + edge.cost)] += 1

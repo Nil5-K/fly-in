@@ -78,6 +78,7 @@ class Parser():
         Comments start with '#'. nb_drones must come first. Zone names must
         be unique and contain no '-', connections must link known zones
         and may not repeat, and there must be one start and one end hub.
+        max_drones is ignored on the start and end hub.
 
         Returns:
             The Graph described by the file.
@@ -135,7 +136,7 @@ class Parser():
                 except ValueError:
                     raise ParsingError(n, "bad zone_type")
                 max_drones = 1
-                if "max_drones" in meta:
+                if key == "hub" and "max_drones" in meta:
                     max_drones = self._to_int(meta["max_drones"],
                                               n, "max_drones")
                     if max_drones < 1:
