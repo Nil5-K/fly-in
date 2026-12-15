@@ -39,7 +39,7 @@ class App():
 
         try:
             graph = Parser(self._argv[1]).parse()
-        except (OSError, ParsingError) as e:
+        except (OSError, ParsingError, KeyboardInterrupt) as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
 
@@ -48,7 +48,7 @@ class App():
         planner = Planer(graph, index, heuristic, ReservationTable(graph))
         try:
             routes = planner.plan()
-        except PlanningError as e:
+        except (PlanningError, KeyboardInterrupt) as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
         for line in planner.to_turns(routes):
