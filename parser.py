@@ -67,7 +67,7 @@ class Parser():
         meta: dict[str, str] = {}
         for r in right.split():
             key, _, value = r.partition("=")
-            if not key or not value:
+            if not key or not value or key in meta:
                 raise ParsingError(line_number, f"bad metadata {r!r}")
             meta[key] = value
         return left.strip(), meta
@@ -106,10 +106,20 @@ class Parser():
             key, _, rest = line.partition(":")
             key = key.strip()
             core, meta = self._parse_meta(rest.strip(), n)
+            allowed: set[str] = set()
+            if key in ("hub", "start_hub", "end_hub"):
+                allowed = {"zone", "color", "max_drones"}
+            elif key == "connection":
+                allowed = {"max_link_capacity"}
+            for tag in meta:
+                if tag not in allowed:
+                    raise ParsingError(n, f"unknown metadata {tag!r}")
 
             if nb_drones == 0 and key != "nb_drones":
                 raise ParsingError(n, "nb_drones not valid")
             if key == "nb_drones":
+                if nb_drones:
+                    raise ParsingError(n, "duplicate nb_drones")
                 nb_drones = self._to_int(core, n, "nb_drones")
                 if nb_drones < 1:
                     raise ParsingError(n, "nb_drones is < 1")
