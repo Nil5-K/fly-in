@@ -6,7 +6,7 @@
 #    By: nkerstin <nkerstin@student.42heilbronn.    +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/10/15 15:20:46 by nkerstin          #+#    #+#              #
-#    Updated: 2026/12/15 20:30:34 by nkerstin         ###   ########.fr        #
+#    Updated: 2026/12/18 16:22:56 by nkerstin         ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -56,9 +56,9 @@ lint-strict:
 	$(FLAKE8)
 	$(MYPY) --strict
 
-#test:
-#	@$(call BAR,$(GREEN),Compiling tests...)
-#	@$(VPY) -m pytest -q
+test:
+	@$(call BAR,$(GREEN),Compiling tests...)
+	@$(VPY) -m pytest -q
 
 clean:
 	@$(call BAR,$(RED),Deleting...)
