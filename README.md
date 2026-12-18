@@ -222,7 +222,5 @@ Together these make it easy to see *why* the plan works: you can watch drones wa
 AI (Claude) was used as a learning and documentation aid:
 
 - explaining the mathematics behind the algorithm (reverse Dijkstra, space-time A\*, the reservation table, viewport scaling and interpolation), with worked examples on the provided maps to prepare for the peer evaluation
-- explaining Python concepts such as `@staticmethod`
 - checking the project against the subject and testing it on the provided maps and on generated maps
-- correcting two rules to match version 3.1 of the subject: when a connection to a restricted zone becomes free (`reservation_table.py`), and ignoring `max_drones` on the start and end hubs (`parser.py`)
 - drafting and updating this README
